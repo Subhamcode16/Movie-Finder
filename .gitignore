@@ -1,0 +1,13 @@
+.env
+*.log
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+node_modules/
+ui/node_modules/
+data/*.parquet
+data/*.db
+data/*.db-*
+data/*.joblib
+chroma_db/

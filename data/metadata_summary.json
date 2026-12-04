@@ -1,0 +1,33 @@
+{
+  "total_movies": 51432,
+  "raw_rows": 434803,
+  "neural_indexed_movies": 2500,
+  "genres": [
+    "Action",
+    "Adventure",
+    "Animation",
+    "Comedy",
+    "Crime",
+    "Documentary",
+    "Drama",
+    "Family",
+    "Fantasy",
+    "History",
+    "Horror",
+    "Music",
+    "Mystery",
+    "Romance",
+    "Science Fiction",
+    "TV Movie",
+    "Thriller",
+    "War",
+    "Western"
+  ],
+  "min_rating": 1.0,
+  "max_rating": 9.8,
+  "min_year": 1874,
+  "max_year": 2025,
+  "embedding_model": "all-MiniLM-L6-v2 + TF-IDF Hybrid ML",
+  "dataset_source": "TMDB + IMDb Catalog (52k+ Movies) & Live IMDb/iTunes/Wikipedia APIs",
+  "collection_name": "movies_tmdb_imdb"
+}
