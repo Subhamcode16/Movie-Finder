@@ -1,5 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AnimatePresence, LayoutGroup, motion, useReducedMotion } from "motion/react";
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useMotionValueEvent,
+  useReducedMotion,
+  useScroll,
+} from "motion/react";
 import { BookmarkSimple, Compass, FilmStrip, Broadcast, Sparkle, ArrowUpRight } from "@phosphor-icons/react";
 import type { HealthResponse, StudioTab } from "../types";
 
@@ -16,27 +23,37 @@ export function FluidIslandNav({activeTab,onTabChange,watchlistCount,onOpenWatch
 }) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
-  const [dockExpanded, setDockExpanded] = useState<boolean>(() => Boolean(reduce));
-  const [dockSettled, setDockSettled] = useState<boolean>(() => Boolean(reduce));
+  const [introDone, setIntroDone] = useState<boolean>(() => Boolean(reduce));
+  const [scrolledPastHero, setScrolledPastHero] = useState(false);
+  const [islandHovered, setIslandHovered] = useState(false);
+
   const shell = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const { scrollY } = useScroll();
 
   const spring = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 360, damping: 34 };
   const dockSpring = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 320, damping: 28, mass: 0.9 };
 
   useEffect(() => {
     if (reduce) {
-      setDockExpanded(true);
-      setDockSettled(true);
+      setIntroDone(true);
       return;
     }
-    const timer = window.setTimeout(() => setDockExpanded(true), 220);
-    const settleTimer = window.setTimeout(() => setDockSettled(true), 950);
-    return () => {
-      window.clearTimeout(timer);
-      window.clearTimeout(settleTimer);
-    };
+    const timer = window.setTimeout(() => setIntroDone(true), 220);
+    return () => window.clearTimeout(timer);
   }, [reduce]);
+
+  useMotionValueEvent(scrollY, "change", (latest) => {
+    if (reduce) return;
+    if (latest > 420 && !scrolledPastHero) {
+      setScrolledPastHero(true);
+      setOpen(false);
+    } else if (latest < 320 && scrolledPastHero) {
+      setScrolledPastHero(false);
+    }
+  });
+
+  const dockExpanded = Boolean(reduce) || (introDone && (!scrolledPastHero || islandHovered || open));
 
   useEffect(() => {
     if (!open) return;
@@ -61,21 +78,27 @@ export function FluidIslandNav({activeTab,onTabChange,watchlistCount,onOpenWatch
       <LayoutGroup id="movie-navigation">
         <motion.div
           ref={shell}
-          layout={!dockSettled || open}
+          layout={!reduce}
           transition={dockSpring}
+          onMouseEnter={() => setIslandHovered(true)}
+          onMouseLeave={() => setIslandHovered(false)}
           className={`morph-shell ${dockExpanded ? "" : "is-collapsed"}`}
           animate={{ borderRadius: open ? 28 : 40 }}
         >
           <div className="morph-bar">
             <motion.a
-              layout="position"
+              layout={!reduce ? "position" : false}
               transition={dockSpring}
               href="#top"
               aria-label="Movie Finder home"
               className="morph-brand"
               onClick={(e) => {
                 e.preventDefault();
-                choose("semantic");
+                if (!dockExpanded) {
+                  setIslandHovered(true);
+                } else {
+                  choose("semantic");
+                }
               }}
             >
               <span className="morph-logo">
@@ -102,7 +125,7 @@ export function FluidIslandNav({activeTab,onTabChange,watchlistCount,onOpenWatch
                         transition={
                           reduce
                             ? { duration: 0 }
-                            : { duration: 0.24, delay: 0.14 + idx * 0.045, ease: [0.22, 1, 0.36, 1] }
+                            : { duration: 0.22, delay: 0.1 + idx * 0.04, ease: [0.22, 1, 0.36, 1] }
                         }
                         onClick={() => {
                           onTabChange(item.id);
@@ -133,7 +156,7 @@ export function FluidIslandNav({activeTab,onTabChange,watchlistCount,onOpenWatch
                   transition={
                     reduce
                       ? { duration: 0 }
-                      : { duration: 0.24, delay: 0.14 + TABS.length * 0.045, ease: [0.22, 1, 0.36, 1] }
+                      : { duration: 0.22, delay: 0.1 + TABS.length * 0.04, ease: [0.22, 1, 0.36, 1] }
                   }
                 >
                   <button
