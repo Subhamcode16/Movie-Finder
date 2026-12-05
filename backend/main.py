@@ -7,6 +7,8 @@ import os
 import re
 import sqlite3
 import time
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -17,8 +19,10 @@ from chromadb.utils.embedding_functions import DefaultEmbeddingFunction
 import joblib
 import numpy as np
 import requests
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -92,6 +96,7 @@ state = AppState()
 def _get_db_connection() -> sqlite3.Connection:
     conn = sqlite3.connect(str(SQLITE_PATH), check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA query_only = ON")
     return conn
 
 
@@ -128,12 +133,50 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+_DEFAULT_ORIGINS = [
+    "http://127.0.0.1:8000",
+    "http://localhost:8000",
+    "http://127.0.0.1:5173",
+    "http://localhost:5173",
+]
+_allowed_origins = [
+    o.strip()
+    for o in os.getenv("ALLOWED_ORIGINS", "").split(",")
+    if o.strip()
+] or _DEFAULT_ORIGINS
+
+app.add_middleware(GZipMiddleware, minimum_size=500)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_allowed_origins,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
+
+_rate_buckets: dict[str, list[float]] = defaultdict(list)
+_RATE_LIMITED_PATHS = {"/api/search", "/api/live/search", "/api/titles/live"}
+_RATE_LIMIT_MAX = 60
+_RATE_LIMIT_WINDOW_S = 60.0
+
+
+@app.middleware("http")
+async def security_and_rate_limit_middleware(request: Request, call_next):
+    path = request.url.path
+    client_host = request.client.host if request.client else "unknown"
+    if path in _RATE_LIMITED_PATHS and client_host != "testclient":
+        now = time.time()
+        bucket = [t for t in _rate_buckets[f"{client_host}:{path}"] if now - t < _RATE_LIMIT_WINDOW_S]
+        if len(bucket) >= _RATE_LIMIT_MAX:
+            return JSONResponse(status_code=429, content={"detail": "Too many requests. Please wait a moment."})
+        bucket.append(now)
+        _rate_buckets[f"{client_host}:{path}"] = bucket
+
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    return response
 
 
 def _era_bounds(era: str) -> tuple[int | None, int | None]:
@@ -368,21 +411,23 @@ def search_movies(payload: SearchRequest) -> SearchResponse:
 
         # Stage 2: ChromaDB dense neural embedding search across top 2,500 movies.
         chroma_where = _build_chroma_where(payload.min_rating, payload.genre, payload.era)
-        chroma_matching = state.collection.get(where=chroma_where, include=[])["ids"]
         stage2_scores: dict[int, float] = {}
-        if chroma_matching:
-            fetch_k = min(18, len(chroma_matching))
-            chroma_res = state.collection.query(
-                query_texts=[query_text],
-                n_results=fetch_k,
-                where=chroma_where,
-                include=["distances"],
-            )
-            for cid, dist in zip(
-                chroma_res.get("ids", [[]])[0],
-                chroma_res.get("distances", [[]])[0],
-            ):
-                stage2_scores[int(cid)] = float(dist)
+        try:
+            total_chroma = state.collection.count()
+            if total_chroma > 0:
+                chroma_res = state.collection.query(
+                    query_texts=[query_text],
+                    n_results=min(18, total_chroma),
+                    where=chroma_where,
+                    include=["distances"],
+                )
+                for cid, dist in zip(
+                    chroma_res.get("ids", [[]])[0],
+                    chroma_res.get("distances", [[]])[0],
+                ):
+                    stage2_scores[int(cid)] = float(dist)
+        except Exception:
+            stage2_scores = {}
 
         candidate_ids = list(dict.fromkeys([*stage2_scores.keys(), *stage1_ids]))
         if not candidate_ids:
@@ -614,7 +659,7 @@ def _lookup_featured_item(title: str) -> dict[str, Any] | None:
             "https://itunes.apple.com/search",
             params={"media": "movie", "entity": "movie", "limit": 5, "term": title},
             headers=HTTP_HEADERS,
-            timeout=4,
+            timeout=2.0,
         )
         if r.status_code == 200:
             for item in r.json().get("results", []):
@@ -649,13 +694,10 @@ def featured_trailers() -> dict[str, Any]:
         return {"items": _featured_cache["items"]}
 
     items: list[dict[str, Any]] = []
-    for title in FEATURED_TITLES:
-        try:
-            found = _lookup_featured_item(title)
-        except Exception:
-            found = None
-        if found:
-            items.append(found)
+    with ThreadPoolExecutor(max_workers=len(FEATURED_TITLES)) as pool:
+        for found in pool.map(_lookup_featured_item, FEATURED_TITLES):
+            if found:
+                items.append(found)
 
     if items:
         _featured_cache["items"] = items
@@ -706,7 +748,7 @@ def enrich_movie(movie_id: int) -> dict[str, Any]:
             "https://itunes.apple.com/search",
             params={"media": "movie", "entity": "movie", "limit": 5, "term": title},
             headers=HTTP_HEADERS,
-            timeout=4,
+            timeout=2.0,
         )
         if r.status_code == 200:
             for item in r.json().get("results", []):

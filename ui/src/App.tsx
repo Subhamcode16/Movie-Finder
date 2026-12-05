@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { HealthResponse, MovieItem, SearchResponse, StudioTab, ImdbLiveItem } from "./types";
 import { LandingHero, CollectionReveal } from "./components/LandingMotion";
 import { InlineTrailer } from "./components/InlineTrailer";
@@ -6,11 +6,12 @@ import { FluidIslandNav } from "./components/FluidIslandNav";
 import { PosterCollection } from "./components/PosterCollection";
 import { PosterArtwork } from "./components/Primitives";
 import { BentoSkeletonGrid } from "./components/BentoMovieGrid";
-import { DiscoverCatalogView } from "./components/DiscoverCatalogView";
 import { HeroTrailerReel } from "./components/HeroTrailerReel";
-import { LiveApiView } from "./components/LiveApiView";
-import { MovieDetailModal } from "./components/MovieDetailModal";
-import { WatchlistDrawer } from "./components/WatchlistDrawer";
+
+const DiscoverCatalogView = lazy(() => import("./components/DiscoverCatalogView").then(m => ({ default: m.DiscoverCatalogView })));
+const LiveApiView = lazy(() => import("./components/LiveApiView").then(m => ({ default: m.LiveApiView })));
+const MovieDetailModal = lazy(() => import("./components/MovieDetailModal").then(m => ({ default: m.MovieDetailModal })));
+const WatchlistDrawer = lazy(() => import("./components/WatchlistDrawer").then(m => ({ default: m.WatchlistDrawer })));
 
 export default function App() {
   const [trailerActive, setTrailerActive] = useState(false);
@@ -103,45 +104,47 @@ export default function App() {
         <p className="text-[#D4D4D8] mt-3 mb-6">Search a title, describe a scene, or tell us your mood.</p>
         <form onSubmit={e => { e.preventDefault(); search(); }} className="search-command">
           <label htmlFor="movie-query" className="sr-only">Movie title, plot, actor, or mood</label>
-          <div className="command-row"><input ref={input} id="movie-query" required maxLength={500} value={query} onChange={e => setQuery(e.target.value)} placeholder="A movie title, a scene you remember..." className="movie-field flex-1 min-w-0" /><button className="search-button" type="submit">Find movie</button></div>
+          <div className="command-row"><input ref={input} id="movie-query" required maxLength={500} value={query} onChange={e => setQuery(e.target.value)} placeholder="A movie title, a scene you remember..." className="movie-field flex-1 min-w-0" /><button className="search-button" type="submit" disabled={loading} aria-busy={loading}>{loading ? <><span className="btn-spinner" aria-hidden="true" /> Searching...</> : "Find movie"}</button></div>
           <div className="search-options"><button type="button" className="filter-trigger" aria-expanded={open} aria-controls="filters" onClick={() => setOpen(!open)}>Filters {count > 0 && <span>{count}</span>} <span aria-hidden="true">+</span></button><span>{count ? `${genre} · ${rating ? rating + "+ IMDb" : "Any rating"} · ${era}` : "No filters. Just what you are looking for."}</span>{count > 0 && <button type="button" className="underline" onClick={clear}>Clear</button>}</div>
           {open && <div id="filters" className="grid sm:grid-cols-3 gap-4 mt-4 pt-4 border-t border-white/10">
             <label>Minimum IMDb rating<select className="movie-field mt-2" value={rating} onChange={e => setRating(Number(e.target.value))}><option value={0}>Any rating (includes unrated)</option>{[5,6,7,8,9].map(r => <option key={r} value={r}>{r}+</option>)}</select></label>
             <label>Genre<select className="movie-field mt-2" value={genre} onChange={e => setGenre(e.target.value)}><option>All Genres</option>{genres.map(g => <option key={g}>{g}</option>)}</select></label>
             <label>Release era<select className="movie-field mt-2" value={era} onChange={e => setEra(e.target.value)}><option value="all">All years</option>{["2020s","2010s","2000s","classic"].map(e => <option key={e} value={e}>{e === "classic" ? "Before 2000" : e}</option>)}</select></label>
             <p className="text-sm text-[#A1A1AA] sm:col-span-3">Filters apply to catalog results. Live title suggestions remain available separately.</p>
-            <button type="submit" onClick={() => setOpen(false)} className="search-button sm:col-span-3">Apply filters</button>
+            <button type="submit" disabled={loading} aria-busy={loading} onClick={() => setOpen(false)} className="search-button sm:col-span-3">{loading ? <><span className="btn-spinner" aria-hidden="true" /> Applying...</> : "Apply filters"}</button>
           </div>}
         </form>
         {!submitted && <div className="try-searches"><span>TRY A SCENE</span>{["dreams inside dreams","stranded alone on mars"].map(q => <button key={q} type="button" onClick={() => {setQuery(q);search(q,false,"plot");}}>{q} <span aria-hidden="true">↗</span></button>)}</div>}
         </div></LandingHero>
         {!submitted && <CollectionReveal>
           <div className="section-heading"><div><p className="section-kicker">THE COLLECTION</p><h2>Worth a watch.</h2><p>Popular films in our catalog. Find your next favorite.</p></div><button type="button" onClick={() => setTab("discover")}>Browse all movies ↗</button></div>
-          {popularStatus === "loading" ? <div className="poster-collection" aria-label="Loading popular films">{Array.from({length:6},(_,i) => <div key={i} className="poster-placeholder"/>)}</div> : popularStatus === "error" ? <p role="status">The collection could not load. <button type="button" className="underline" onClick={() => setTab("discover")}>Open Browse movies</button></p> : <PosterCollection movies={popular} saved={ids} onSave={toggle} onSelect={selectPoster}/>}
+          {popularStatus === "loading" ? <div className="poster-collection" aria-label="Loading popular films">{Array.from({length:6},(_,i) => <div key={i} className="poster-skeleton-card"><div className="poster-skeleton-media skeleton-shimmer"/><div className="poster-skeleton-line skeleton-shimmer w-4/5"/><div className="poster-skeleton-line skeleton-shimmer w-1/2"/></div>)}</div> : popularStatus === "error" ? <p role="status">The collection could not load. <button type="button" className="underline" onClick={() => setTab("discover")}>Open Browse movies</button></p> : <PosterCollection movies={popular} saved={ids} onSave={toggle} onSelect={selectPoster}/>}
           <div className="section-heading mood-heading"><div><p className="section-kicker">FOLLOW THE FEELING</p><h2>What are you in the mood for?</h2></div></div>
           <div className="mood-grid">{[{title:"On the edge",detail:"One more twist. One more clue.",q:"suspense mystery unexpected twists"},{title:"Somewhere else",detail:"Worlds beyond the everyday.",q:"adventure journey fantastic worlds"},{title:"A little lighter",detail:"Good company. A better mood.",q:"uplifting warm funny friendship comedy"},{title:"Something human",detail:"Stories that stay with you.",q:"moving human relationships family drama"}].map((m,i) => <button type="button" className={`mood-card mood-${i}`} key={m.title} onClick={() => {setQuery(m.q);search(m.q,false,"plot");}}><span className="mood-number">0{i+1} /</span><strong>{m.title}</strong><span>{m.detail}</span><span className="mood-arrow" aria-hidden="true">↗</span></button>)}</div>
           {saved.length > 0 && <><div className="section-heading"><div><p className="section-kicker">FOR ANOTHER NIGHT</p><h2>Your watchlist.</h2></div><button type="button" onClick={() => setDrawer(true)}>See all saved films ↗</button></div><PosterCollection movies={saved.slice(0,6)} saved={ids} onSave={toggle} onSelect={selectPoster}/></>}
         </CollectionReveal>}
 
-        {submitted && <div id="search-results" className="search-results-section"><p className="mb-6 text-[#D4D4D8]">Results for <strong>“{submitted}”</strong></p>
+        {submitted && <div id="search-results" className="search-results-section"><p className="mb-6 text-[#D4D4D8] results-heading-enter">{loading ? <span className="loading-text-shimmer font-semibold">Searching catalog &amp; live titles for “{submitted}”...</span> : <>Results for <strong>“{submitted}”</strong></>}</p>
           {(exactLive || exactLocal) && <article className="exact-film">
             <div className="exact-poster"><PosterArtwork src={exactLive?.poster || exactLocal?.poster} title={exactLive?.title || exactLocal?.title || "Movie"}/></div>
             <div><p className="section-kicker">FOUND YOUR FILM / EXACT TITLE</p><h2>{exactLive?.title || exactLocal?.title}</h2><p className="exact-year">{exactLive?.year || exactLocal?.year || "Release date pending"}{exactLocal?.runtime ? ` · ${exactLocal.runtime} min` : ""}{exactLocal?.imdb_rating ? ` · ★ ${exactLocal.imdb_rating.toFixed(1)}` : ""}</p><p>{exactLocal?.overview || exactLive?.stars || "Full details available on IMDb."}</p><div className="exact-actions">{exactLocal && <><button className="search-button" type="button" onClick={() => selectPoster(exactLocal)}>Details & trailer</button><button className="prompt-chip" type="button" onClick={() => toggle(exactLocal)}>{ids.has(exactLocal.movie_id) ? "Saved" : "Save to watchlist"}</button></>}{exactLive && <a className="prompt-chip" href={exactLive.imdb_url} target="_blank" rel="noopener noreferrer">View on IMDb ↗</a>}</div>{!exactLocal && <p className="exact-note">Live IMDb title. Full metadata is not available in the local catalog.</p>}</div>
           <InlineTrailer key={`${exactLive?.imdb_id || exactLocal?.tconst}:${exactLive?.title || exactLocal?.title}:${exactLive?.year || exactLocal?.year}`} title={exactLive?.title || exactLocal?.title || ""} year={exactLive?.year || exactLocal?.year || null} imdbId={exactLive?.imdb_id || exactLocal?.tconst || ""} poster={exactLive?.poster || exactLocal?.poster} onActiveChange={setTrailerActive}/>
           </article>}
           {searchIntent !== "plot" && liveStatus !== "empty" && <section className="mb-8" aria-label="Live title matches" aria-live="polite"><h2 className="text-xl font-bold mb-2">{exactLive ? "More title suggestions" : "Live title matches"}</h2><p className="text-sm text-[#A1A1AA] mb-4">Current IMDb suggestions include films outside our catalog. Ratings and genres are unavailable here.{applied ? " Your filters apply only to the catalog below." : ""}</p>
-            {liveStatus === "loading" && <p role="status">Checking current titles...</p>}{liveStatus === "unavailable" && <div role="status" className="live-lookup-notice"><span>Live title suggestions could not load. You can still explore the films below.</span><button type="button" onClick={() => search(submitted, false, "auto")}>Retry search</button></div>}{liveStatus === "ok" && !live.length && <p>No live title matches. Try the plot matches below.</p>}
+            {liveStatus === "loading" && <div role="status" className="space-y-3"><p className="loading-text-shimmer text-sm font-medium">Checking current IMDb titles...</p><div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{Array.from({length:3},(_,i) => <div key={i} className="live-card"><div className="w-16 h-24 rounded-lg skeleton-shimmer shrink-0"/><div className="flex-1 space-y-2.5 py-1"><div className="h-3 w-20 rounded-full skeleton-shimmer"/><div className="h-4 w-3/4 rounded-full skeleton-shimmer"/><div className="h-3 w-1/2 rounded-full skeleton-shimmer"/></div></div>)}</div></div>}{liveStatus === "unavailable" && <div role="status" className="live-lookup-notice"><span>Live title suggestions could not load. You can still explore the films below.</span><button type="button" onClick={() => search(submitted, false, "auto")}>Retry search</button></div>}{liveStatus === "ok" && !live.length && <p>No live title matches. Try the plot matches below.</p>}
             <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">{live.filter(m => !m.exact).map(m => <a className="live-card" key={m.imdb_id} href={m.imdb_url} target="_blank" rel="noopener noreferrer">{m.poster && <img src={m.poster} alt="" loading="lazy" className="w-16 h-24 object-cover rounded-lg" />}<div><span className="text-xs text-[#F59E0B]">{m.exact ? "Exact title / IMDb" : "IMDb suggestion"}</span><h3 className="font-bold">{m.title}</h3><p className="text-sm text-[#D4D4D8]">{m.year || "Release date pending"}</p><p className="text-xs text-[#A1A1AA] mt-1">{m.stars}</p><span className="text-xs underline">View on IMDb</span></div></a>)}</div>
           </section>}
           <h2 className="text-xl font-bold mb-4">{data?.results[0]?.source_stage === "exact_title" && !loading ? "From the catalog" : (exactLive ? "Related films from the catalog" : "Films matching your description")}</h2>
           {loading ? <BentoSkeletonGrid /> : error ? <div role="alert" className="search-panel"><p>{error}</p><button className="prompt-chip mt-3" onClick={() => search()}>Retry catalog search</button></div> : data?.results.length ? <PosterCollection movies={data.results} saved={ids} onSave={toggle} onSelect={selectPoster} /> : <div className="search-panel"><p>No catalog matches. Try another description or clear your filters.</p>{applied && <button className="prompt-chip mt-3" onClick={clear}>Clear filters</button>}</div>}
         </div>}
       </section>}
-      {tab === "discover" && <DiscoverCatalogView genres={genres} {...gridProps} />}
-      {tab === "live" && <LiveApiView />}
+      {tab === "discover" && <Suspense fallback={<BentoSkeletonGrid count={6} />}><DiscoverCatalogView genres={genres} {...gridProps} /></Suspense>}
+      {tab === "live" && <Suspense fallback={<BentoSkeletonGrid count={6} />}><LiveApiView /></Suspense>}
     </main>
-    <MovieDetailModal selection={selection} isSaved={selection ? ids.has(selection.movie.movie_id) : false} onClose={() => setSelection(null)} onToggleWatchlist={toggle} onFindSimilar={similar} />
-    <WatchlistDrawer open={drawer} movies={saved} onClose={() => setDrawer(false)} onSelectMovie={movie => {setDrawer(false);setSelection({movie,layoutKey:`saved-${movie.movie_id}`});}} onRemove={toggle} onClearAll={() => setSaved([])} onFindSimilar={similar} />
+    <Suspense fallback={null}>
+      <MovieDetailModal selection={selection} isSaved={selection ? ids.has(selection.movie.movie_id) : false} onClose={() => setSelection(null)} onToggleWatchlist={toggle} onFindSimilar={similar} />
+      <WatchlistDrawer open={drawer} movies={saved} onClose={() => setDrawer(false)} onSelectMovie={movie => {setDrawer(false);setSelection({movie,layoutKey:`saved-${movie.movie_id}`});}} onRemove={toggle} onClearAll={() => setSaved([])} onFindSimilar={similar} />
+    </Suspense>
     <footer className="cinema-footer"><strong>Movie Finder<span>.</span></strong><p>Find a story worth watching.</p><a href="#top">Back to top ↑</a></footer>
   </div>;
 }

@@ -30,12 +30,12 @@ export function BentoSkeletonGrid({ count = 6 }: { count?: number }) {
                 : "md:col-span-6 lg:col-span-4 min-h-[340px]"
             )}
           >
-            <div className="h-full w-full rounded-[22px] bg-[#111116] p-6 flex flex-col justify-between animate-pulse">
-              <div className="h-44 rounded-2xl bg-white/[0.05]" />
+            <div className="h-full w-full rounded-[22px] bg-[#111116] p-6 flex flex-col justify-between">
+              <div className="h-44 rounded-2xl skeleton-shimmer" />
               <div className="space-y-3 mt-5">
-                <div className="h-5 w-2/3 rounded-full bg-white/[0.07]" />
-                <div className="h-3.5 w-1/2 rounded-full bg-white/[0.05]" />
-                <div className="h-3.5 w-full rounded-full bg-white/[0.04]" />
+                <div className="h-5 w-2/3 rounded-full skeleton-shimmer" />
+                <div className="h-3.5 w-1/2 rounded-full skeleton-shimmer" />
+                <div className="h-3.5 w-full rounded-full skeleton-shimmer" />
               </div>
             </div>
           </div>

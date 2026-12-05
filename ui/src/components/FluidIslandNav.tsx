@@ -14,44 +14,194 @@ export function FluidIslandNav({activeTab,onTabChange,watchlistCount,onOpenWatch
   health: HealthResponse | null; backendError: boolean;
   watchlistCount: number; onOpenWatchlist: () => void;
 }) {
-  const [open,setOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const reduce = useReducedMotion();
+  const [dockExpanded, setDockExpanded] = useState<boolean>(() => Boolean(reduce));
+  const [dockSettled, setDockSettled] = useState<boolean>(() => Boolean(reduce));
   const shell = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const reduce = useReducedMotion();
-  const spring = reduce ? {duration:0} : {type: "spring" as const, stiffness:360, damping:34};
+
+  const spring = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 360, damping: 34 };
+  const dockSpring = reduce ? { duration: 0 } : { type: "spring" as const, stiffness: 320, damping: 28, mass: 0.9 };
+
   useEffect(() => {
-    if(!open) return;
-    const outside = (e: PointerEvent) => { if(!shell.current?.contains(e.target as Node)) setOpen(false); };
-    const escape = (e: KeyboardEvent) => { if(e.key === "Escape") {setOpen(false);toggle.current?.focus();} };
-    document.addEventListener("pointerdown",outside); document.addEventListener("keydown",escape);
-    return () => {document.removeEventListener("pointerdown",outside);document.removeEventListener("keydown",escape);};
-  },[open]);
-  function choose(id: StudioTab) { onTabChange(id); setOpen(false); toggle.current?.focus(); }
-  return <header className="morph-header">
-    <LayoutGroup id="movie-navigation">
-      <motion.div ref={shell} layout transition={spring} className="morph-shell" animate={{borderRadius:open ? 28 : 40}}>
-        <div className="morph-bar">
-          <a href="#top" aria-label="Movie Finder home" className="morph-brand" onClick={e => {e.preventDefault();choose("semantic");}}><span className="morph-logo"><FilmStrip size={20} /></span><span>Movie Finder<span className="morph-brand-dot">.</span></span></a>
-          <nav aria-label="Main navigation" className="morph-desktop">
-            {TABS.map(item => { const Icon = item.icon; const active = item.id === activeTab; return <button type="button" key={item.id} aria-current={active ? "page" : undefined} onClick={() => {onTabChange(item.id);setOpen(false);}} className={`morph-tab ${active ? "is-active" : ""}`}>
-              {active && <motion.span layoutId="navigation-indicator" className="morph-indicator" transition={spring} />}
-              <span className="morph-tab-content"><Icon size={16} /><span>{item.label}</span></span>
-            </button>;})}
-          </nav>
-          <div className="morph-actions">
-            <button type="button" onClick={() => {setOpen(false);onOpenWatchlist();}} className="morph-watchlist" aria-label={`Open saved watchlist (${watchlistCount} movies)`}><BookmarkSimple size={17} /><span className="morph-watchlist-label">Watchlist</span><span className="morph-count">{watchlistCount}</span></button>
-            <button ref={toggle} type="button" className="morph-toggle" aria-label={open ? "Close navigation menu" : "Open navigation menu"} aria-controls="expanded-navigation" aria-expanded={open} onClick={() => setOpen(!open)}>
-              <motion.span animate={{rotate:open ? 45 : 0,y:open ? 0 : -4}} transition={spring}/><motion.span animate={{rotate:open ? -45 : 0,y:open ? 0 : 4}} transition={spring}/>
-            </button>
+    if (reduce) {
+      setDockExpanded(true);
+      setDockSettled(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setDockExpanded(true), 220);
+    const settleTimer = window.setTimeout(() => setDockSettled(true), 950);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(settleTimer);
+    };
+  }, [reduce]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => { if (!shell.current?.contains(e.target as Node)) setOpen(false); };
+    const escape = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); toggle.current?.focus(); } };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  function choose(id: StudioTab) {
+    onTabChange(id);
+    setOpen(false);
+    toggle.current?.focus();
+  }
+
+  return (
+    <header className="morph-header">
+      <LayoutGroup id="movie-navigation">
+        <motion.div
+          ref={shell}
+          layout={!dockSettled || open}
+          transition={dockSpring}
+          className={`morph-shell ${dockExpanded ? "" : "is-collapsed"}`}
+          animate={{ borderRadius: open ? 28 : 40 }}
+        >
+          <div className="morph-bar">
+            <motion.a
+              layout="position"
+              transition={dockSpring}
+              href="#top"
+              aria-label="Movie Finder home"
+              className="morph-brand"
+              onClick={(e) => {
+                e.preventDefault();
+                choose("semantic");
+              }}
+            >
+              <span className="morph-logo">
+                <FilmStrip size={20} />
+              </span>
+              <span>
+                Movie Finder<span className="morph-brand-dot">.</span>
+              </span>
+            </motion.a>
+
+            {dockExpanded && (
+              <>
+                <nav aria-label="Main navigation" className="morph-desktop">
+                  {TABS.map((item, idx) => {
+                    const Icon = item.icon;
+                    const active = item.id === activeTab;
+                    return (
+                      <motion.button
+                        type="button"
+                        key={item.id}
+                        aria-current={active ? "page" : undefined}
+                        initial={reduce ? false : { opacity: 0, y: 6 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={
+                          reduce
+                            ? { duration: 0 }
+                            : { duration: 0.24, delay: 0.14 + idx * 0.045, ease: [0.22, 1, 0.36, 1] }
+                        }
+                        onClick={() => {
+                          onTabChange(item.id);
+                          setOpen(false);
+                        }}
+                        className={`morph-tab ${active ? "is-active" : ""}`}
+                      >
+                        {active && (
+                          <motion.span
+                            layoutId="navigation-indicator"
+                            className="morph-indicator"
+                            transition={spring}
+                          />
+                        )}
+                        <span className="morph-tab-content">
+                          <Icon size={16} />
+                          <span>{item.label}</span>
+                        </span>
+                      </motion.button>
+                    );
+                  })}
+                </nav>
+
+                <motion.div
+                  className="morph-actions"
+                  initial={reduce ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={
+                    reduce
+                      ? { duration: 0 }
+                      : { duration: 0.24, delay: 0.14 + TABS.length * 0.045, ease: [0.22, 1, 0.36, 1] }
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      onOpenWatchlist();
+                    }}
+                    className="morph-watchlist"
+                    aria-label={`Open saved watchlist (${watchlistCount} movies)`}
+                  >
+                    <BookmarkSimple size={17} />
+                    <span className="morph-watchlist-label">Watchlist</span>
+                    <span className="morph-count">{watchlistCount}</span>
+                  </button>
+                  <button
+                    ref={toggle}
+                    type="button"
+                    className="morph-toggle"
+                    aria-label={open ? "Close navigation menu" : "Open navigation menu"}
+                    aria-controls="expanded-navigation"
+                    aria-expanded={open}
+                    onClick={() => setOpen(!open)}
+                  >
+                    <motion.span animate={{ rotate: open ? 45 : 0, y: open ? 0 : -4 }} transition={spring} />
+                    <motion.span animate={{ rotate: open ? -45 : 0, y: open ? 0 : 4 }} transition={spring} />
+                  </button>
+                </motion.div>
+              </>
+            )}
           </div>
-        </div>
-        <AnimatePresence initial={false}>
-          {open && <motion.nav id="expanded-navigation" aria-label="Expanded navigation" initial={{height:0,opacity:0}} animate={{height:"auto",opacity:1}} exit={{height:0,opacity:0}} transition={reduce ? {duration:0} : {duration:0.28}} className="morph-expanded">
-            <div className="morph-menu-heading">YOUR NEXT GREAT STORY</div>
-            {TABS.map(item => {const Icon=item.icon;return <button type="button" key={item.id} aria-current={activeTab === item.id ? "page" : undefined} className={`morph-menu-item ${activeTab === item.id ? "is-active" : ""}`} onClick={() => choose(item.id)}><Icon size={24}/><span><strong>{item.label}</strong><small>{item.description}</small></span><ArrowUpRight size={20}/></button>;})}
-          </motion.nav>}
-        </AnimatePresence>
-      </motion.div>
-    </LayoutGroup>
-  </header>;
+
+          <AnimatePresence initial={false}>
+            {open && (
+              <motion.nav
+                id="expanded-navigation"
+                aria-label="Expanded navigation"
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={reduce ? { duration: 0 } : { duration: 0.28 }}
+                className="morph-expanded"
+              >
+                <div className="morph-menu-heading">YOUR NEXT GREAT STORY</div>
+                {TABS.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      aria-current={activeTab === item.id ? "page" : undefined}
+                      className={`morph-menu-item ${activeTab === item.id ? "is-active" : ""}`}
+                      onClick={() => choose(item.id)}
+                    >
+                      <Icon size={24} />
+                      <span>
+                        <strong>{item.label}</strong>
+                        <small>{item.description}</small>
+                      </span>
+                      <ArrowUpRight size={20} />
+                    </button>
+                  );
+                })}
+              </motion.nav>
+            )}
+          </AnimatePresence>
+        </motion.div>
+      </LayoutGroup>
+    </header>
+  );
 }
