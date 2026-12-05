@@ -16,7 +16,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: "../frontend",
+    outDir: process.env.VERCEL ? "dist" : "../frontend",
     emptyOutDir: true,
   },
 });
