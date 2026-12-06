@@ -43,6 +43,7 @@ export default function App() {
   const [saved, setSaved] = useState<MovieItem[]>(() => { try { return JSON.parse(localStorage.getItem("movie_finder_obsidian_watchlist_v2") || "[]"); } catch { return []; } });
   const [drawer, setDrawer] = useState(false);
   const [selection, setSelection] = useState<{movie: MovieItem; layoutKey: string} | null>(null);
+  const [showAllPopular, setShowAllPopular] = useState(false);
   const ids = new Set(saved.map(m => m.movie_id));
   const count = Number(rating > 0) + Number(genre !== "All Genres") + Number(era !== "all");
   useEffect(() => { try { localStorage.setItem("movie_finder_obsidian_watchlist_v2", JSON.stringify(saved)); } catch {} }, [saved]);
@@ -73,7 +74,7 @@ export default function App() {
   function similar(m: MovieItem) { const q = `${m.overview || m.title}`.slice(0,500); setSelection(null); setDrawer(false); setTab("semantic"); setQuery(q); setRating(0); setGenre("All Genres"); setEra("all"); search(q,true,"plot"); }
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/discover?min_rating=0&genre=All%20Genres&sort=popular&limit=6", {signal:controller.signal})
+    fetch("/api/discover?min_rating=0&genre=All%20Genres&sort=popular&limit=24", {signal:controller.signal})
       .then(res => {if(!res.ok) throw Error();return res.json();}).then(d => {setPopular(d.results);setPopularStatus("ok");}).catch(e => {if(e.name !== "AbortError") setPopularStatus("error");});
     return () => controller.abort();
   }, []);
@@ -118,7 +119,20 @@ export default function App() {
         </div></LandingHero>
         {!submitted && <CollectionReveal>
           <div className="section-heading"><div><p className="section-kicker">THE COLLECTION</p><h2>Worth a watch.</h2><p>Popular films in our catalog. Find your next favorite.</p></div><button type="button" onClick={() => setTab("discover")}>Browse all movies ↗</button></div>
-          {popularStatus === "loading" ? <div className="poster-collection" aria-label="Loading popular films">{Array.from({length:6},(_,i) => <div key={i} className="poster-skeleton-card"><div className="poster-skeleton-media skeleton-shimmer"/><div className="poster-skeleton-line skeleton-shimmer w-4/5"/><div className="poster-skeleton-line skeleton-shimmer w-1/2"/></div>)}</div> : popularStatus === "error" ? <p role="status">The collection could not load. <button type="button" className="underline" onClick={() => setTab("discover")}>Open Browse movies</button></p> : <PosterCollection movies={popular} saved={ids} onSave={toggle} onSelect={selectPoster}/>}
+          {popularStatus === "loading" ? <div className="poster-collection" aria-label="Loading popular films">{Array.from({length:18},(_,i) => <div key={i} className="poster-skeleton-card"><div className="poster-skeleton-media skeleton-shimmer"/><div className="poster-skeleton-line skeleton-shimmer w-4/5"/><div className="poster-skeleton-line skeleton-shimmer w-1/2"/></div>)}</div> : popularStatus === "error" ? <p role="status">The collection could not load. <button type="button" className="underline" onClick={() => setTab("discover")}>Open Browse movies</button></p> : <>
+            <PosterCollection movies={showAllPopular ? popular : popular.slice(0, 18)} saved={ids} onSave={toggle} onSelect={selectPoster}/>
+            {popular.length > 18 && (
+              <div className="collection-expand-row">
+                <button
+                  type="button"
+                  onClick={() => setShowAllPopular(v => !v)}
+                  className="collection-expand-btn"
+                >
+                  {showAllPopular ? "Show fewer films" : `Show all ${popular.length} films`}
+                </button>
+              </div>
+            )}
+          </>}
           <div className="section-heading mood-heading"><div><p className="section-kicker">FOLLOW THE FEELING</p><h2>What are you in the mood for?</h2></div></div>
           <div className="mood-grid">{[{title:"On the edge",detail:"One more twist. One more clue.",q:"suspense mystery unexpected twists"},{title:"Somewhere else",detail:"Worlds beyond the everyday.",q:"adventure journey fantastic worlds"},{title:"A little lighter",detail:"Good company. A better mood.",q:"uplifting warm funny friendship comedy"},{title:"Something human",detail:"Stories that stay with you.",q:"moving human relationships family drama"}].map((m,i) => <button type="button" className={`mood-card mood-${i}`} key={m.title} onClick={() => {setQuery(m.q);search(m.q,false,"plot");}}><span className="mood-number">0{i+1} /</span><strong>{m.title}</strong><span>{m.detail}</span><span className="mood-arrow" aria-hidden="true">↗</span></button>)}</div>
           {saved.length > 0 && <><div className="section-heading"><div><p className="section-kicker">FOR ANOTHER NIGHT</p><h2>Your watchlist.</h2></div><button type="button" onClick={() => setDrawer(true)}>See all saved films ↗</button></div><PosterCollection movies={saved.slice(0,6)} saved={ids} onSave={toggle} onSelect={selectPoster}/></>}
