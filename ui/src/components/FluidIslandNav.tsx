@@ -7,7 +7,7 @@ import {
   useReducedMotion,
   useScroll,
 } from "motion/react";
-import { BookmarkSimple, Compass, FilmStrip, Broadcast, Sparkle, ArrowUpRight } from "@phosphor-icons/react";
+import { BookmarkSimple, Compass, Broadcast, Sparkle, ArrowUpRight } from "@phosphor-icons/react";
 import type { HealthResponse, StudioTab } from "../types";
 
 const TABS = [
@@ -101,9 +101,6 @@ export function FluidIslandNav({activeTab,onTabChange,watchlistCount,onOpenWatch
                 }
               }}
             >
-              <span className="morph-logo">
-                <FilmStrip size={20} />
-              </span>
               <span>
                 Movie Finder<span className="morph-brand-dot">.</span>
               </span>

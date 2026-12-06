@@ -208,7 +208,15 @@ export function HeroTrailerReel({
 
       {/* Now Playing controls live outside the z-0 backdrop layer so they stay clickable above <main> */}
       {current && (
-        <div className="reel-controls">
+        <motion.div
+          className="reel-controls cursor-grab active:cursor-grabbing select-none"
+          drag
+          dragMomentum={false}
+          dragElastic={0.08}
+          dragConstraints={{ top: -380, left: -760, right: 16, bottom: 12 }}
+          whileDrag={{ scale: 1.02 }}
+          title="Drag to reposition"
+        >
           <div className="flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-full bg-[#0D0D12]/85 backdrop-blur-2xl border border-white/[0.1] shadow-[0_12px_32px_rgba(0,0,0,0.5)]">
             <span className="flex items-center gap-1.5 text-[11px] font-semibold text-[#F8FAFC] max-w-[220px]">
               <Play size={11} weight="fill" className="text-[#E11D48] shrink-0" />
@@ -223,16 +231,18 @@ export function HeroTrailerReel({
 
             <button
               type="button"
+              onPointerDown={(e) => e.stopPropagation()}
               onClick={() => onInspect(current.movie_id, current.title)}
               className="px-3 py-1 rounded-full bg-white/[0.07] hover:bg-white/[0.14] text-[11px] font-semibold text-[#F8FAFC] cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#E11D48]"
             >
               Watch trailer
             </button>
 
-            <button type="button" onClick={() => setPaused(p => !p)} aria-label={paused ? "Resume background slideshow" : "Pause background slideshow"} aria-pressed={paused} className="reel-pause">{paused ? <Play size={14}/> : <Pause size={14}/>}</button>
+            <button type="button" onPointerDown={(e) => e.stopPropagation()} onClick={() => setPaused(p => !p)} aria-label={paused ? "Resume background slideshow" : "Pause background slideshow"} aria-pressed={paused} className="reel-pause">{paused ? <Play size={14}/> : <Pause size={14}/>}</button>
             {canPlayVideo && (
               <button
                 type="button"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => setMuted((m) => !m)}
                 aria-label={muted ? "Unmute trailer" : "Mute trailer"}
                 aria-pressed={!muted}
@@ -245,6 +255,7 @@ export function HeroTrailerReel({
             {slides.length > 1 && (
               <button
                 type="button"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={next}
                 aria-label="Next trailer"
                 className="w-7 h-7 rounded-full bg-[#B91C3C] hover:bg-[#E11D48] flex items-center justify-center text-white cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-[#F59E0B]"
@@ -253,7 +264,7 @@ export function HeroTrailerReel({
               </button>
             )}
           </div>
-        </div>
+        </motion.div>
       )}
     </>
   );
