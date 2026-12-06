@@ -1,8 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "cd ui && npm install",
-  "buildCommand": "cd ui && npm run build",
-  "outputDirectory": "ui/dist",
+  "services": {
+    "ui": {
+      "root": "ui",
+      "framework": "vite"
+    }
+  },
   "rewrites": [
     {
       "source": "/api/:path*",
@@ -10,7 +13,9 @@
     },
     {
       "source": "/(.*)",
-      "destination": "/index.html"
+      "destination": {
+        "service": "ui"
+      }
     }
   ]
 }
