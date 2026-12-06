@@ -66,7 +66,15 @@ export default function App() {
       if (!res.ok) throw Error(`Live title lookup failed (HTTP ${res.status}).`);
       return res.json();
     }).then(d => { if(n === request.current) { setLive(d.results || []); setLiveStatus(d.status === "ok" || d.status === "empty" ? (d.results?.length ? "ok" : "empty") : "unavailable"); } }).catch(() => { if(n === request.current) setLiveStatus("unavailable"); });
-    try { const res = await fetch("/api/search", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:q,min_rating:r,genre:g,era:e,top_k:6})}); const d = await res.json(); if(!res.ok) throw Error(d.detail || "Search failed"); if(n === request.current) setData(d); }
+    try {
+      const res = await fetch("/api/search", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({query:q,min_rating:r,genre:g,era:e,top_k:6})});
+      const text = await res.text();
+      let d: SearchResponse & {detail?: string} | null = null;
+      if (text) { try { d = JSON.parse(text); } catch {} }
+      if (!res.ok) throw Error(d?.detail || `Catalog search failed (HTTP ${res.status}). Please retry.`);
+      if (!d) throw Error("Catalog search returned an empty response. Please retry.");
+      if (n === request.current) setData(d);
+    }
     catch(err) { if(n === request.current) setError(err instanceof Error ? err.message : "Search failed"); }
     finally { if(n === request.current) setLoading(false); }
   }

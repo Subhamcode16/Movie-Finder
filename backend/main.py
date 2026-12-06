@@ -100,18 +100,25 @@ def _get_db_connection() -> sqlite3.Connection:
     return conn
 
 
+LOW_MEMORY_MODE = (
+    os.getenv("DISABLE_NEURAL_EMBEDDINGS", "").lower() in {"1", "true", "yes"}
+    or bool(os.getenv("RENDER"))
+)
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     """Ensure indexes exist and load ChromaDB + TF-IDF models into memory."""
     summary = build_all_indexes(force_rebuild=False)
 
-    client = chromadb.PersistentClient(path=str(CHROMA_DIR))
-    embedding_fn = DefaultEmbeddingFunction()
-    state.embedding_fn = embedding_fn
-    state.collection = client.get_collection(
-        name=COLLECTION_NAME,
-        embedding_function=embedding_fn,
-    )
+    if not LOW_MEMORY_MODE:
+        client = chromadb.PersistentClient(path=str(CHROMA_DIR))
+        embedding_fn = DefaultEmbeddingFunction()
+        state.embedding_fn = embedding_fn
+        state.collection = client.get_collection(
+            name=COLLECTION_NAME,
+            embedding_function=embedding_fn,
+        )
 
     bundle = joblib.load(TFIDF_PATH)
     state.vectorizer = bundle["vectorizer"]
@@ -394,13 +401,14 @@ def search_movies(payload: SearchRequest) -> SearchResponse:
                 latency_ms=round((time.perf_counter() - started) * 1000, 2),
                 results=[_row_to_movie_result(r, source_stage="exact_title") for r in title_matches[:payload.top_k]],
             )
-        if state.collection is None or state.vectorizer is None:
+        if state.vectorizer is None or (not LOW_MEMORY_MODE and state.collection is None):
             raise HTTPException(status_code=503, detail="Plot search is warming up. Please retry.")
 
         # Stage 1: TF-IDF sparse cosine similarity across the entire filtered 52k pool.
         indexed_ids = [mid for mid in filtered_ids if mid in state.id_to_row]
         row_indices = [state.id_to_row[mid] for mid in indexed_ids]
         stage1_ids: list[int] = []
+        stage1_scores: dict[int, float] = {}
         if row_indices:
             q_vec = state.vectorizer.transform([query_text])
             sub_mat = state.tfidf_matrix[row_indices]
@@ -408,27 +416,30 @@ def search_movies(payload: SearchRequest) -> SearchResponse:
             top_k_idx = np.argsort(scores)[::-1][:28]
             for pos in top_k_idx:
                 if scores[pos] > 0:
-                    stage1_ids.append(indexed_ids[int(pos)])
+                    mid = indexed_ids[int(pos)]
+                    stage1_ids.append(mid)
+                    stage1_scores[mid] = float(scores[pos])
 
         # Stage 2: ChromaDB dense neural embedding search across top 2,500 movies.
-        chroma_where = _build_chroma_where(payload.min_rating, payload.genre, payload.era)
         stage2_scores: dict[int, float] = {}
-        try:
-            total_chroma = state.collection.count()
-            if total_chroma > 0:
-                chroma_res = state.collection.query(
-                    query_texts=[query_text],
-                    n_results=min(18, total_chroma),
-                    where=chroma_where,
-                    include=["distances"],
-                )
-                for cid, dist in zip(
-                    chroma_res.get("ids", [[]])[0],
-                    chroma_res.get("distances", [[]])[0],
-                ):
-                    stage2_scores[int(cid)] = float(dist)
-        except Exception:
-            stage2_scores = {}
+        if state.collection is not None:
+            chroma_where = _build_chroma_where(payload.min_rating, payload.genre, payload.era)
+            try:
+                total_chroma = state.collection.count()
+                if total_chroma > 0:
+                    chroma_res = state.collection.query(
+                        query_texts=[query_text],
+                        n_results=min(18, total_chroma),
+                        where=chroma_where,
+                        include=["distances"],
+                    )
+                    for cid, dist in zip(
+                        chroma_res.get("ids", [[]])[0],
+                        chroma_res.get("distances", [[]])[0],
+                    ):
+                        stage2_scores[int(cid)] = float(dist)
+            except Exception:
+                stage2_scores = {}
 
         candidate_ids = list(dict.fromkeys([*stage2_scores.keys(), *stage1_ids]))
         if not candidate_ids:
@@ -453,7 +464,7 @@ def search_movies(payload: SearchRequest) -> SearchResponse:
 
         # Stage 3: Neural all-MiniLM-L6-v2 reranking for unified L2 distance scoring.
         missing_ids = [mid for mid in candidate_ids if mid not in stage2_scores and mid in row_map]
-        if missing_ids:
+        if missing_ids and state.embedding_fn is not None:
             texts_to_embed = [query_text] + [
                 f"{row_map[mid]['title']}. {row_map[mid]['tagline']} {row_map[mid]['overview']}".strip()
                 for mid in missing_ids
@@ -468,7 +479,10 @@ def search_movies(payload: SearchRequest) -> SearchResponse:
         scored_candidates = sorted(
             [
                 (
-                    stage2_scores.get(mid, 9.9999),
+                    stage2_scores.get(
+                        mid,
+                        1.0 - stage1_scores.get(mid, 0.0) if state.embedding_fn is None else 9.9999,
+                    ),
                     mid,
                 )
                 for mid in candidate_ids
@@ -485,7 +499,10 @@ def search_movies(payload: SearchRequest) -> SearchResponse:
             if title_key in seen_titles:
                 continue
             seen_titles.add(title_key)
-            stage_label = "chroma+tfidf" if mid in stage1_ids else "chroma_neural"
+            if state.embedding_fn is None:
+                stage_label = "tfidf"
+            else:
+                stage_label = "chroma+tfidf" if mid in stage1_ids else "chroma_neural"
             unique_results.append(
                 _row_to_movie_result(
                     row,
