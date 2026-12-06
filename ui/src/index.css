@@ -213,7 +213,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .try-searches > span { color:#b1aeb9; font-size:9px; letter-spacing:1.8px; }
 .try-searches button { color:#dedbe4; font-size:11px; cursor:pointer; border-bottom:1px solid #ffffff35; padding:4px 0; }
 .try-searches button span { margin-left:6px; color:#fb7185; }
-.reel-controls { position:absolute; bottom:20px; right:24px; z-index:20; max-width:calc(100% - 48px); }
+.reel-controls { position:fixed; bottom:20px; right:24px; z-index:35; max-width:calc(100vw - 32px); }
 .reel-controls > div { box-shadow:none; border-color:#ffffff20; background:#101016c9; }
 .reel-controls button { min-width:34px; min-height:34px; }
 .reel-controls .reel-pause { display:grid; place-items:center; border:1px solid #ffffff20; border-radius:50%; color:#f8fafc; cursor:pointer; }

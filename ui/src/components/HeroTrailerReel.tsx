@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   CaretRight,
@@ -126,6 +127,26 @@ export function HeroTrailerReel({
     setIndex((i) => (slides.length ? (i + 1) % slides.length : 0));
   }, [slides.length]);
 
+  const [dragBounds, setDragBounds] = useState(() => ({
+    left: typeof window !== "undefined" ? -Math.max(120, window.innerWidth - 440) : -760,
+    right: 12,
+    top: typeof window !== "undefined" ? -Math.max(120, window.innerHeight - 96) : -500,
+    bottom: 10,
+  }));
+
+  useEffect(() => {
+    const updateBounds = () => {
+      setDragBounds({
+        left: -Math.max(120, window.innerWidth - 440),
+        right: 12,
+        top: -Math.max(120, window.innerHeight - 96),
+        bottom: 10,
+      });
+    };
+    window.addEventListener("resize", updateBounds);
+    return () => window.removeEventListener("resize", updateBounds);
+  }, []);
+
   const canPlayVideo =
     !!current?.trailer_url && !reduce && !videoFailed[current.key];
 
@@ -206,14 +227,14 @@ export function HeroTrailerReel({
 
       </div>
 
-      {/* Now Playing controls live outside the z-0 backdrop layer so they stay clickable above <main> */}
-      {current && (
+      {/* Now Playing controls live in a portal so they float freely across the full viewport */}
+      {current && typeof document !== "undefined" && createPortal(
         <motion.div
           className="reel-controls cursor-grab active:cursor-grabbing select-none"
           drag
           dragMomentum={false}
           dragElastic={0.08}
-          dragConstraints={{ top: -380, left: -760, right: 16, bottom: 12 }}
+          dragConstraints={dragBounds}
           whileDrag={{ scale: 1.02 }}
           title="Drag to reposition"
         >
@@ -264,7 +285,8 @@ export function HeroTrailerReel({
               </button>
             )}
           </div>
-        </motion.div>
+        </motion.div>,
+        document.body
       )}
     </>
   );
